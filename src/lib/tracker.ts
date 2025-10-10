@@ -1,11 +1,10 @@
 import { isValidURL } from "@/background"
+import { upsertTrackData } from "./storage"
 
-const getDomain = (url?: string | null) => {
-	if (!url) return null
-	try {
-		return new URL(url).hostname.replace(/^www\./, "")
-	} catch {
-		return null
+export const normalizeUrl = (url: URL) => {
+	return {
+		domain: url.hostname.replace(/^www\./, ""),
+		path: `${url.origin}${url.pathname}`,
 	}
 }
 
@@ -36,19 +35,27 @@ class Tracker {
 	}
 
 	async startTracking(tabId: number, url?: string) {
-		const domain = getDomain(url)
-		if (tracker.paused || !url) {
+		if (tracker.paused || !url || !isValidURL(url)) {
 			return
 		}
+
+		const { domain, path } = normalizeUrl(new URL(url))
+
 		// Don't track if domain is null/invalid (like chrome:// URLs)
 		if (!domain) {
 			console.log("No valid domain found, clearing tracking")
+			await this.commitTrackData()
 			tracker.activeTab = { tabId: null, url: null, domain: null, since: null }
 			this.broadcast()
 			return
 		}
-		await this.stopTracking()
-		tracker.activeTab = { tabId, url, domain, since: Date.now() }
+		await this.commitTrackData()
+		tracker.activeTab = {
+			tabId,
+			url: path,
+			domain,
+			since: Date.now(),
+		}
 		this.broadcast()
 	}
 
@@ -69,6 +76,8 @@ class Tracker {
 		})
 
 		console.log("Resume tracking, active tab:", activeTab)
+		const data = await chrome.storage.local.get("track_data")
+		console.log("Track data:", data)
 
 		if (activeTab?.id && activeTab?.url) {
 			await this.startTracking(activeTab.id, activeTab.url)
@@ -87,6 +96,15 @@ class Tracker {
 			console.log("No active tab found, clearing state")
 			tracker.activeTab = { tabId: null, url: null, domain: null, since: null }
 			this.broadcast()
+		}
+	}
+
+	private async commitTrackData() {
+		const active = this.activeTab
+		if (!active.url || !active.since || this.paused) return
+		const duration = Date.now() - active.since
+		if (duration > 0) {
+			await upsertTrackData(active.url, duration)
 		}
 	}
 }
