@@ -10,6 +10,14 @@ export const isValidURL = (url: string) => {
 	return validUrlProtocols.includes(new URL(url).protocol)
 }
 
+chrome.runtime.onStartup.addListener(async () => {
+	const tab = await chrome.tabs.getCurrent()
+	if (tab?.id && tab?.url && isValidURL(tab.url)) {
+		// If not paused, track normally
+		await tracker.startTracking(tab.id, tab.url)
+	}
+})
+
 // Track tab activation even when paused to know which tab should be active on resume
 chrome.tabs.onActivated.addListener(async ({ tabId }) => {
 	const tab = await chrome.tabs.get(tabId).catch(() => undefined)
@@ -22,6 +30,7 @@ chrome.tabs.onActivated.addListener(async ({ tabId }) => {
 })
 
 chrome.tabs.onUpdated.addListener(async (tabId, changeInfo, tab) => {
+	if (tracker.paused) return
 	console.log("Tab updated", tabId, changeInfo, tab)
 
 	// Case for navigation from chrome://newtab
@@ -57,22 +66,17 @@ chrome.tabs.onUpdated.addListener(async (tabId, changeInfo, tab) => {
 
 // Handle new tabs created while paused
 chrome.tabs.onCreated.addListener(async (tab) => {
+	if (tracker.paused) return
 	console.log("New tab created", tab)
 	// If not paused and this is the active tab, start tracking
-	if (
-		!tracker.paused &&
-		tab.active &&
-		tab.url &&
-		isValidURL(tab.url) &&
-		tab.id
-	) {
+	if (tab.active && tab.url && isValidURL(tab.url) && tab.id) {
 		await tracker.startTracking(tab.id, tab.url)
 	}
 })
 
 chrome.idle.setDetectionInterval(60)
-chrome.idle.onStateChanged.addListener(async (state) => {
-	if (state !== "active") await tracker.stopTracking()
+chrome.idle.onStateChanged.addListener((state) => {
+	console.log(`Idle state changed to ${state}`)
 })
 
 chrome.runtime.onConnect.addListener((port) => {
@@ -90,6 +94,8 @@ chrome.runtime.onConnect.addListener((port) => {
 				await tracker.resumeTracking()
 				break
 			case "CMD_TOGGLE":
+				console.log(tracker.ports)
+				console.log("Current state:", tracker.paused)
 				tracker.paused = !tracker.paused
 				if (tracker.paused) {
 					await tracker.stopTracking()
@@ -107,8 +113,4 @@ chrome.runtime.onConnect.addListener((port) => {
 	})
 
 	port.onDisconnect.addListener(() => tracker.ports.delete(port))
-})
-
-chrome.idle.onStateChanged.addListener((state) => {
-	console.log(`Idle state changed to ${state}`)
 })
