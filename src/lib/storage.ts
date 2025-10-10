@@ -1,3 +1,18 @@
+import { normalizeUrl } from "./tracker"
+
+type DomainData = {
+	totalMs: number
+	urls: {
+		[url: string]: number
+	}
+}
+
+type TrackData = {
+	[domain: string]: DomainData
+}
+
+const TRACK_KEY = "track_data"
+
 class Storage {
 	async getSingleItem<T>(key: string): Promise<T | null> {
 		const result = await chrome.storage.local.get(key)
@@ -17,3 +32,21 @@ class Storage {
 }
 
 export const storage = new Storage()
+
+export const upsertTrackData = async (url: string, ms: number) => {
+	if (!url || ms <= 0) return
+
+	const parsedUrl = URL.canParse(url) ? new URL(url) : null
+	if (!parsedUrl) return
+
+	const { domain, path } = normalizeUrl(parsedUrl)
+
+	const root = (await storage.getSingleItem<TrackData>(TRACK_KEY)) ?? {}
+	const domainData: DomainData = root[domain] ?? { totalMs: 0, urls: {} }
+
+	domainData.totalMs += ms
+	domainData.urls[path] = (domainData.urls[path] ?? 0) + ms
+
+	root[domain] = domainData
+	await storage.setItems({ [TRACK_KEY]: root })
+}

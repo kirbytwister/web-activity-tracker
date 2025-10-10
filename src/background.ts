@@ -5,8 +5,6 @@ const validUrlProtocols = ["http:", "https:"]
 export const isValidURL = (url: string) => {
 	if (!URL.canParse(url)) return false
 
-	console.log(new URL(url))
-
 	return validUrlProtocols.includes(new URL(url).protocol)
 }
 
