@@ -92,7 +92,6 @@ chrome.runtime.onConnect.addListener((port) => {
 				await tracker.resumeTracking()
 				break
 			case "CMD_TOGGLE":
-				console.log(tracker.ports)
 				console.log("Current state:", tracker.paused)
 				tracker.paused = !tracker.paused
 				if (tracker.paused) {
