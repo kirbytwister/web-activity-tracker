@@ -76,7 +76,7 @@ class Tracker {
 		})
 
 		console.log("Resume tracking, active tab:", activeTab)
-		const data = await chrome.storage.local.get("track_data")
+		const data = await chrome.storage.local.get()
 		console.log("Track data:", data)
 
 		if (activeTab?.id && activeTab?.url) {
